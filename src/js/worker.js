@@ -80,7 +80,7 @@ const mediaLoader = ($data = {}) => {
         mediaLoaderPromises[postId] = { resolve, reject }
 
         try {
-            mediaLoaderWorker = mediaLoaderWorker || new Worker(await progressedFetch("./web-worker/mediaLoader.js", 25624, "Checking Existing List"))
+            mediaLoaderWorker = mediaLoaderWorker || new Worker(await progressedFetch("./web-worker/mediaLoader.js", 25846, "Checking Existing List"))
         } catch (ex) {
             mediaLoaderWorker?.terminate?.()
             mediaLoaderWorker = null
@@ -409,7 +409,7 @@ const mediaManager = ($data = {}) => {
         }
 
         progress.set(0)
-        progressedFetch("./web-worker/mediaManager.js", 55196, "Updating Categories and List")
+        progressedFetch("./web-worker/mediaManager.js", 55500, "Updating Categories and List")
             .then(url => {
                 mediaManagerWorker?.terminate?.()
                 isLoadingMedia.set(true)
@@ -662,7 +662,7 @@ const processRecommendedMediaEntries = ($data = {}) => {
         // }
         
         progress.set(0)
-        progressedFetch("./web-worker/processRecommendedMediaEntries.js", 5813944, "Updating Recommendation List")
+        progressedFetch("./web-worker/processRecommendedMediaEntries.js", 5835830, "Updating Recommendation List")
             .then(url => {
                 isProcessingList.set(true)
                 clearTimeout(processSubsequentWorkersTimeout)

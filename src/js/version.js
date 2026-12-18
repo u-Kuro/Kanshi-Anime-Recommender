@@ -1,4 +1,4 @@
-const version = 497;
+const version = 498;
 let webVersionPromise
 export default async function getWebVersion() {
     if (webVersionPromise) return webVersionPromise
