@@ -10,15 +10,6 @@
       <img src="./images/web-visit-alpha.svg" alt="Visit Alpha (Machine Learning)"/>
     </a>
   </div>
-  <br/>
-  <div align="center">
-    <a href="https://github.com/u-Kuro/Kanshi-Anime-Recommender/releases/latest/download/Kanshi.apk">
-      <img src="./images/android-download.svg" alt="Download"/>
-    </a>
-    <a href="https://kanshi.vercel.app">
-      <img src="./images/web-visit.svg" alt="Website"/>
-    </a>
-  </div>
   <hr/>
   <div align="center">
     <img src="./images/desktop-preview-1.png" width="97.75%;"/>
@@ -76,48 +67,81 @@ Every title in the catalogue carries these fields, all of which are used in rank
 
 # How the Recommendation Algorithm Works
 
-## Step 1: Read the user's history and remove duplicates
+A machine learning model (**XGBoost**, gradient-boosted decision trees) is trained on the user's own ratings, then predicts a score for every title in the catalogue. Training and scoring both run on the user's device, in a background web worker.
 
-The user's tracked titles are sorted by their personal rating and by how popular the title is. If a user has rated both a series and its spin-off, the most representative entry is kept and the rest are skipped. This prevents the same underlying taste signal from being counted twice.
+## Step 1: Choose the ratings to learn from
 
-## Step 2: Build a preference profile from genres and tags
+Rated titles are sorted by the user's score, then by popularity. Working down that order, every title that is kept causes its directly related titles to be skipped (source, adaptation, prequel, sequel, parent, side story, summary, compilation, alternative, spin-off). This stops one franchise from being counted many times.
 
-For every title the user has personally rated, the algorithm collects all of its genres and tags. Genre accumulates the ratings from every title that shares it. Tags accumulate the rating multiplied by how relevant that tag is to the specific title, a tag listed as 95% relevant to a title counts for more than one listed at 40%.
+At least **22 rated titles** must remain. Otherwise, the [general ranking](#without-enough-ratings) is used.
 
-This produces a raw preference score per genre and tag, essentially a map of what the user tends to enjoy.
+The user's rating scale (out of 3, 5, 10, or 100) is detected from the highest score they have given.
 
-## Step 3: Down-weight uncertain preferences
+## Step 2: Find natural groups in the numbers
 
-Preferences that appear in very few titles are less reliable. If a genre or tag shows up in fewer titles than average across the user's history, the preference score for it is reduced proportionally.
+For each numeric field (popularity, episode count, release year, and so on), the algorithm looks across the whole catalogue for break points and sorts titles into groups. It does this in two ways:
 
-## Step 4: Optionally train two trend models
+- **Density**: splits at the sparse gaps between crowded ranges of values
+- **Degree**: groups neighbouring values by how often they occur
 
-If the user has rated enough titles, the algorithm fits a simple trend line to two relationships in their history:
+## Step 3: Measure the user's affinity for each attribute
 
-- **Release year vs. personal rating**: does the user tend to prefer older or newer titles?
-- **Community rating vs. personal rating**: does the user agree with the crowd, or do they diverge?
+For every genre, tag, studio, format, season, country, number group, and similar attribute, two questions are asked:
 
-## Step 5: Score every title in the catalogue
+- **Does the user seek it out?** How often it appears on their list (rated or not), compared with what would be expected from the popularity of those titles alone.
+- **Does the user like it?** How many of the rated titles that have it scored at least 70% of the user's scale. Attributes with few ratings are pulled toward the average, so a single score cannot dominate.
 
-For each catalogue title, two things are calculated:
+The two answers are combined by rank into one affinity value between 0 and 1. Tags are measured separately for titles where the tag is prominent (relevance above that tag's median) and where it is minor.
 
-- **Content match**: how well the title's genres and tags align with what the user has historically enjoyed, using the preference profile from Step 2
-- **Quality signal (Optional)**: what the year and community-score trend models predict the user would rate it
+## Step 4: Describe each title as a set of features
 
-These two components are multiplied together to produce a raw score.
+| Feature group  | Contents                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Numbers**    | Community score, popularity, favorites-to-popularity ratio, episodes, chapters, volumes, duration, release date, and counts of tags, genres, studios, relations, and source material |
+| **Attributes** | Media type, format, season, country, release status, genres, tags (with relevance percentage), relation types, source material, and number groups                                    |
+| **Affinities** | The values from Step 3, summarized (average, lowest, highest) per attribute, per theme (content, production, length, etc.), and overall                                              |
 
-## Step 6: Adjust for low popularity and low community rating
+Missing values are left blank, which XGBoost handles on its own.
 
-A title that almost nobody has seen is penalized proportionally, the algorithm trusts the preference signal less for obscure titles. Similarly, titles with below-average community ratings for their format (anime vs. manga vs. novel are compared separately) receive a proportional penalty. This prevents generally badly rated titles from ranking highly just because they happen to share genres the user likes.
+## Step 5: Train the model
+
+XGBoost learns to predict the user's own score from these features. It builds 327 small trees (maximum depth 5) with a low learning rate, using random samples of titles and features along with regularization to limit overfitting.
+
+If the model cannot find any pattern to split on, the general ranking is used instead.
+
+## Step 6: Score every title in the catalogue
+
+The trained model predicts a score for every title, which produces two values:
+
+| Value              | What It Is                                                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Score**          | The model's prediction                                                                                                                                                                  |
+| **Weighted score** | The prediction, reduced proportionally if the title's popularity is below average for its type (anime, manga, or novel) or its community rating is below the catalogue average. This is the default sort order. |
+
+Both are then fitted within the user's rating scale.
 
 ## Step 7: Classify each title into a tier
 
-| Tier                  | Condition                                                        | Meaning                                 |
-| --------------------- | ---------------------------------------------------------------- | -----------------------------------------|
-| 🟢 **Strong match**   | Score above the average of titles the user has personally scored | The algorithm is confident this fits the user's taste based on available data                                                                                                 |
-| 🟡 **Possible match** | Score above the overall average across all catalogue titles      | Moderate signal                         |
-| ⚪ **Weak match**     | Below the overall average                                        | Little evidence this would appeal to the user                                                                                                                                 |
+Tiers are based on the unweighted score.
 
-## Step 8: Report how accurate the algorithm is
+| Tier                  | Condition                                                                                    | Meaning                                       |
+| --------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 🟢 **Strong match**   | Above the average predicted score of titles the user rated higher than their personal average | Closest to the user's favorites               |
+| 🟠 **Possible match** | Above the average predicted score of all catalogue titles                                    | Moderate signal                               |
+| 🟣 **Weak match**     | Everything else                                                                              | Little evidence this would appeal to the user |
 
-The algorithm compares its predicted scores against the user's actual ratings and calculates how far off it is on average, as a percentage of the total rating scale. This accuracy figure is shown to the user so they can judge how well the algorithm has learned their taste.
+## Step 8: Highlight what drives the match
+
+Each title's genres, tags, and main studios are marked as **favorite**, **disliked**, or **other**, based on how often the user picks and likes them. These marks are used for display and filtering, and do not change the score.
+
+## Step 9: Report how accurate the algorithm is
+
+The algorithm compares its predictions with the user's actual ratings and shows the average gap as a percentage of the rating scale (lower is better). This is measured on the same titles the model learned from, so the error on unseen titles is likely to be higher.
+
+## Without Enough Ratings
+
+With too few ratings to train a model, titles are ranked by general appeal instead:
+
+**Score = (favorites ÷ popularity) × community score**
+
+The same low-popularity and low-rating adjustment produces the weighted score. No accuracy figure is shown. **Strong match** is measured against the titles the user has rated, so it is empty if they have rated none.
