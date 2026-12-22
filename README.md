@@ -10,15 +10,6 @@
       <img src="./images/web-visit-alpha.svg" alt="Visit Alpha (Machine Learning)"/>
     </a>
   </div>
-  <br/>
-  <div align="center">
-    <a href="https://github.com/u-Kuro/Kanshi-Anime-Recommender/releases/latest/download/Kanshi.apk">
-      <img src="./images/android-download.svg" alt="Download"/>
-    </a>
-    <a href="https://kanshi.vercel.app">
-      <img src="./images/web-visit.svg" alt="Website"/>
-    </a>
-  </div>
   <hr/>
   <div align="center">
     <img src="./images/desktop-preview-1.png" width="97.75%;"/>
