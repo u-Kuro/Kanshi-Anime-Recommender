@@ -1,7 +1,8 @@
 <div align="center">
   <img src="./images/logo.png" height="128" alt="Logo"/>
   <h1 align="center">Animanga Recommendation System</h1>
-
+  <div><b>Ongoing Migration</b></div> <div>XGBoost/Wasm ML · Solid.js Web · Rust + Kotlin (UniFFI) Android</div>
+  <hr/>
   <div align="center">
     <a href="https://github.com/u-Kuro/Kanshi-Anime-Recommender/releases/latest/download/Kanshi-alpha.apk">
       <img src="./images/android-download-alpha.svg" alt="Download Alpha (Machine Learning)"/>
